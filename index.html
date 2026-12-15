@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#052f42">
+  <meta name="description" content="Исследуйте затерянный остров, перехватывайте добычу и первыми доставьте пять монет к кораблю. Бесплатная игра против компьютера.">
+  <title>Золото прилива • Пиратская игра</title>
+  <link rel="icon" type="image/webp" href="art/skull.webp">
+  <link rel="preload" href="art/sea.webp" as="image">
+  <link rel="preload" href="art/merriweather.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="game.js"></script>
+  <script defer src="ui.js"></script>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <defs>
+ <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q5-2 10 1 5-3 10-1V5q-6-2-10 1v15M5 9q2-.7 4 .3M5 13q2-.7 4 .3M15 9.3q2-1 4-.3M15 13.3q2-1 4-.3"/></symbol>
+ <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
+ <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+ <symbol id="new" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.1 7"/></symbol>
+ <symbol id="log" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 1 0-4 0v12a2.5 2.5 0 0 0 5 0v-1h12v1a5 5 0 0 1-5 5H8a3 3 0 0 1-3-3M5 2.5h11.5A2.5 2.5 0 0 1 19 5v10M9 7h6m-6 4h4"/></symbol>
+ <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM9.5 20h5M11 23h2M9 8q0-2 2.5-3"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+ <symbol id="anchor" viewBox="0 0 40 40"><circle cx="20" cy="7" r="4.3"/><path d="M20 11v24M11 16h18M4 23q4 10 16 13 12-3 16-13M3 30l1-8 7 3M37 30l-1-8-7 3"/></symbol>
+ </defs>
+</svg>
+<main id="app">
+  <header>
+    <div class="brand"><img class="logo" src="art/skull.webp" alt=""><h1>Золото прилива</h1></div>
+    <div class="turn"><i></i><span id="round">Ход 1</span><i></i></div>
+    <nav aria-label="Игра">
+      <button id="soundBtn" class="btn round" aria-label="Выключить звук" title="Выключить звук"><svg><use href="#sound"/></svg></button>
+      <button id="rulesBtn" class="btn" aria-label="Правила"><svg><use href="#book"/></svg><span>Правила</span></button>
+      <button id="newBtn" class="btn warm" aria-label="Новая игра"><svg><use href="#new"/></svg><span>Новая игра</span></button>
+    </nav>
+  </header>
+  <section class="sea" aria-label="Игровое поле">
+    <div class="boardWrap">
+      <div class="island" id="board" role="group" aria-label="Остров"></div>
+      <div class="chips" id="chips"></div>
+      <div id="effects" aria-hidden="true"></div>
+    </div>
+    <div class="profile human" id="team0">
+      <img class="portrait" src="art/cap0.webp" alt="">
+      <div class="info"><strong>Вы</strong><div class="money"><img src="art/coin.webp" alt="На корабле"><b id="score0">0</b><span>/ 5</span></div></div>
+    </div>
+    <div class="profile cpu" id="team1">
+      <img class="portrait" src="art/cap1.webp" alt="">
+      <div class="info"><strong>Компьютер</strong><div class="money"><img src="art/coin.webp" alt="На корабле"><b id="score1">0</b><span>/ 5</span></div></div>
+    </div>
+    <button class="ship playerShip" id="home" title="Ваш причал" aria-label="Вернуться на свой причал"><img src="art/ship0.webp" alt=""></button>
+    <div class="ship rivalShip"><img src="art/ship1.webp" alt="Корабль соперника"></div>
+  </section>
+  <footer>
+    <button id="historyBtn" class="btn"><svg><use href="#log"/></svg><span>Журнал ходов</span></button>
+    <div class="notice" role="status" aria-live="polite" aria-atomic="true">
+      <img src="art/compass.webp" alt=""><div><h2 id="state">Ваш ход</h2><p id="guide">Выберите подсвеченную клетку</p></div>
+    </div>
+    <button id="hintBtn" class="btn"><svg><use href="#bulb"/></svg><span>Подсказка</span></button>
+  </footer>
+</main>
+<dialog id="modal" aria-labelledby="modalHeading">
+  <div class="dialogBody">
+    <button id="closeBtn" class="btn round" aria-label="Закрыть"><svg><use href="#close"/></svg></button>
+    <h2 id="modalHeading"></h2>
+    <div id="content"></div>
+  </div>
+</dialog>
+<template id="rulesText">
+  <p class="lead">Первым доставьте на свой корабль <b>5 монет</b>. На берегу добычу ещё могут отнять.</p>
+  <div class="rule"><img src="art/cap0.webp" alt=""><div><h3>Как ходить</h3>У вас два синих пирата. Один уже выбран. Нажмите на подсвеченную клетку или выберите второго пирата. За ход можно пройти на одну соседнюю клетку. Знак вопроса скрывает находку.</div></div>
+  <div class="rule"><img src="art/chest.webp" alt=""><div><h3>Сундук и причал</h3>Пират сам берёт до трёх монет. Число у сундука показывает, сколько в нём осталось. Верните добычу на клетку с синим якорем слева. Ступить на чужой причал нельзя.</div></div>
+  <div class="rule"><img src="art/cap1.webp" alt=""><div><h3>Перехват</h3>Пират с пустыми руками может занять клетку соперника, забрать его золото и отправить его домой. На своём причале оба пирата в безопасности.</div></div>
+  <div class="rule"><img src="art/light.webp" alt=""><div><h3>Маяк</h3>Зайдите на маяк, чтобы открыть все соседние клетки. Новые находки увидят обе команды.</div></div>
+  <div class="rule"><img src="art/gate.webp" alt=""><div><h3>Порталы</h3>Стоя на одном портале, можно за ход перейти на другой, даже с золотом.</div></div>
+  <div class="rule"><img src="art/box.webp" alt=""><div><h3>Провизия</h3>Ящик даёт ещё один ход любым своим пиратом и исчезает. Через скалы, пальмы и пляжи можно проходить свободно.</div></div>
+  <p>Если за 40 раундов никто не собрал 5 монет, выигрывает команда с бо́льшим запасом на борту. При равном счёте сравниваем золото у пиратов. Если и оно поровну, объявляем ничью.</p>
+  <p class="note">Игра сохраняется в этом браузере. На клавиатуре используйте цифры 1 и 2 для выбора пирата, Tab и Enter для хода.</p>
+  <button class="btn warm wide" data-close>Понятно</button>
+</template>
+<noscript>Для игры включите JavaScript в браузере.</noscript>
+</body></html>
