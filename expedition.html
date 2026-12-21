@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#052f42">
+  <meta name="description" content="Исследуйте затерянный остров, перехватывайте добычу и первыми доставьте десять монет к кораблю. Бесплатная игра против компьютера.">
+  <title>Золото прилива • Большая экспедиция</title>
+  <link rel="icon" type="image/webp" href="art/skull.webp">
+  <link rel="preload" href="art/sea.webp" as="image">
+  <link rel="preload" href="art/merriweather.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="island.css?v=4">
+  <script defer src="voyage.js?v=4"></script>
+  <script defer src="table.js?v=4"></script>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <defs>
+ <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q5-2 10 1 5-3 10-1V5q-6-2-10 1v15M5 9q2-.7 4 .3M5 13q2-.7 4 .3M15 9.3q2-1 4-.3M15 13.3q2-1 4-.3"/></symbol>
+ <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
+ <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+ <symbol id="new" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.1 7"/></symbol>
+ <symbol id="log" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 1 0-4 0v12a2.5 2.5 0 0 0 5 0v-1h12v1a5 5 0 0 1-5 5H8a3 3 0 0 1-3-3M5 2.5h11.5A2.5 2.5 0 0 1 19 5v10M9 7h6m-6 4h4"/></symbol>
+ <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM9.5 20h5M11 23h2M9 8q0-2 2.5-3"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+ <symbol id="undo" viewBox="0 0 24 24"><path d="M4 10h10a6 6 0 0 1 0 12h-2M9 4l-6 6 6 6"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="m5 14 7-7 7 7"/></symbol>
+ <symbol id="net" viewBox="0 0 24 24"><path d="M2 4l18 18M10 4l11 11M4 14l7 7M22 4 4 22M14 4 3 15M20 14l-7 7M2 2l2 18 8 2 8-2 2-18-10 2z"/></symbol>
+ <symbol id="fort" viewBox="0 0 24 24"><path d="M3 3h4v4h3V3h4v4h3V3h4v7l-2 2 2 9h-7v-4a2 2 0 0 0-4 0v4H3l2-9-2-2Z"/></symbol>
+ <symbol id="wind" viewBox="0 0 24 24"><path d="m7 4 8 8-8 8M15 4l8 8-8 8M1 4l8 8-8 8"/></symbol>
+ <symbol id="anchor" viewBox="0 0 40 40"><circle cx="20" cy="7" r="4.3"/><path d="M20 11v24M11 16h18M4 23q4 10 16 13 12-3 16-13M3 30l1-8 7 3M37 30l-1-8-7 3"/></symbol>
+ </defs>
+</svg>
+<main id="app">
+  <header>
+    <a class="brand" href="./" title="Четыре паруса" style="text-decoration:none"><img class="logo" src="art/skull.webp" alt=""><h1>Золото прилива</h1></a>
+    <div class="turn"><i></i><span id="round">Ход 1</span><i></i></div>
+    <nav aria-label="Игра">
+      <button id="soundBtn" class="btn round" aria-label="Выключить звук" title="Выключить звук"><svg><use href="#sound"/></svg></button>
+      <button id="rulesBtn" class="btn" aria-label="Правила"><svg><use href="#book"/></svg><span>Правила</span></button>
+      <button id="newBtn" class="btn warm" aria-label="Новая игра"><svg><use href="#new"/></svg><span>Новая игра</span></button>
+    </nav>
+  </header>
+  <section class="sea" aria-label="Игровое поле">
+    <div id="board" aria-label="Остров" role="group"></div>
+    <div class="profile human" id="team0">
+      <img class="portrait" src="art/cap0.webp" alt="">
+      <div class="info"><strong>Вы</strong><div class="money"><img src="art/coin.webp" alt="На корабле"><b id="score0">0</b><span>/ 10</span></div></div>
+    </div>
+    <div class="profile cpu" id="team1">
+      <img class="portrait" src="art/cap1.webp" alt="">
+      <div class="info"><strong>Компьютер</strong><div class="money"><img src="art/coin.webp" alt="На корабле"><b id="score1">0</b><span>/ 10</span></div></div>
+    </div>
+    <div id="fleet0" class="fleet human">
+      <button id="ship0" class="ship" aria-label="Ваш корабль"><img src="art/ship0.webp" alt=""><span class="deck"></span></button>
+    </div>
+    <div id="fleet1" class="fleet cpu">
+      <div id="ship1" class="ship" aria-label="Корабль соперника"><img src="art/ship1.webp" alt=""><span class="deck"></span></div>
+    </div>
+    <div id="route">
+      <button id="up" class="btn round" aria-label="Переместить корабль вверх" title="Переместить корабль вверх"><svg><use href="#arrow"/></svg></button>
+      <span></span>
+      <button id="down" class="btn round" aria-label="Переместить корабль вниз" title="Переместить корабль вниз"><svg><use href="#arrow"/></svg></button>
+    </div>
+    <div id="route1"><span></span></div>
+    <div id="quickActions">
+      <button class="btn warm" id="cargo" hidden></button>
+      <button class="btn warm" id="rescue" hidden>Распутать сети</button>
+    </div>
+    <div id="bubble" aria-hidden="true" hidden></div>
+  </section>
+  <footer>
+    <div id="crew" role="group" aria-label="Ваши пираты"></div>
+    <div class="notice" role="status" aria-live="polite" aria-atomic="true">
+      <img src="art/compass.webp" alt=""><div><h2 id="state">Ваш ход</h2><p id="guide">Высадитесь на подсвеченную клетку</p></div>
+    </div>
+    <div class="tools">
+      <button id="undoBtn" class="btn" aria-label="Отменить ход" title="Отменить ход"><svg><use href="#undo"/></svg></button>
+      <button id="logBtn" class="btn" aria-label="Журнал ходов" title="Журнал ходов"><svg><use href="#log"/></svg></button>
+      <button id="hintBtn" class="btn" aria-label="Подсказка" title="Подсказка"><svg><use href="#bulb"/></svg><span>Подсказка</span></button>
+    </div>
+  </footer>
+</main>
+<dialog id="modal" aria-labelledby="modalHeading">
+  <div class="dialogBody">
+    <button id="closeBtn" class="btn round" aria-label="Закрыть"><svg><use href="#close"/></svg></button>
+    <h2 id="modalHeading"></h2>
+    <div id="content"></div>
+  </div>
+</dialog>
+<template id="rulesText"><a class="other" href="./">Четыре паруса · 117 клеток</a>
+  <p>Доставьте на свой корабль <b>10 из 19 монет</b>. На берегу у каждой команды спрятано по 8 монет, ещё 3 лежат у маяка. Расклад меняется с каждой партией.</p>
+  <div class="rule"><img src="art/ship0.webp" alt=""><div><h3>Корабль и высадка</h3>Первый пират уже выбран. Нажмите на светящуюся плитку напротив корабля. Можно вместо высадки передвинуть корабль стрелкой вдоль берега, пока на борту есть хотя бы один пират. Вернуться можно и по диагонали.</div></div>
+  <div class="rule"><img src="art/cap0.webp" alt=""><div><h3>Три пирата</h3>За ход передвиньте одного пирата на любую соседнюю плитку. Синие фишки внизу переключают пиратов. Свои могут стоять вместе. Чтобы перейти на клетку товарища, нажмите на её подсвеченный край.</div></div>
+  <div class="rule"><img src="art/coin.webp" alt=""><div><h3>По монете за шаг</h3>Пират переносит одну монету только по открытым клеткам. Если на клетке есть золото, перенос включается автоматически. Нажмите «Оставить монету», чтобы пойти в туман или атаковать. Товарищ сможет подхватить оставленное золото. У берега нажмите на свой корабль, чтобы сдать добычу.</div></div>
+  <div class="rule"><img src="art/cap1.webp" alt=""><div><h3>Перехват</h3>С пустыми руками можно напасть на красных. Займите их клетку, и все соперники на ней вернутся на корабль. Монеты останутся на месте. Это правило работает и против вас.</div></div>
+  <div class="rule"><img src="art/light.webp" alt=""><div><h3>Маяк и врата</h3>Маяк открывает соседние клетки. Между ним и любыми открытыми вратами можно переходить за один ход, даже с монетой.</div></div>
+  <div class="rule"><img src="art/box.webp" alt=""><div><h3>Провизия</h3>Ящик даёт дополнительный ход любым своим пиратом или кораблём. После этого ящик исчезает.</div></div>
+  <div class="rule"><img src="art/cliff.webp" alt=""><div><h3>Дозорная скала</h3>Отсюда видны все соседние клетки. Пальмы и песок служат обычной дорогой.</div></div>
+  <div class="rule"><svg><use href="#wind"/></svg><div><h3>Попутный ветер</h3>Со стрелки можно прыгнуть на две клетки в её направлении. С монетой можно приземлиться только на открытую плитку.</div></div>
+  <div class="rule"><svg><use href="#fort"/></svg><div><h3>Укрытие</h3>Пока ваши пираты здесь, противник не может войти.</div></div>
+  <div class="rule"><svg><use href="#net"/></svg><div><h3>Сети</h3>Потратьте ход, чтобы освободиться, или зайдите на эту клетку другим своим пиратом. Сеть срабатывает один раз.</div></div>
+  <p class="note">Игра сохраняется в этом браузере. Цифры 1, 2 и 3 выбирают пирата. Клавиша М переключает перенос монеты. Ход можно отменить вместе с ответом соперника.</p>
+  <button class="btn warm wide" data-close>К игре</button>
+  <a class="other" href="./quick.html">Открыть короткую партию до 5 монет</a>
+</template>
+<noscript>Для игры включите JavaScript в браузере.</noscript>
+</body></html>
