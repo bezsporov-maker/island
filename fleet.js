@@ -14,7 +14,7 @@ const skills=[
   'Без монеты прыгает через одну открытую клетку по прямой. Прыжком нельзя атаковать.',
   'Удерживается на месте в водовороте и при ударе волны. Обезвреживает их для всех.',
   'С монетой проходит сразу две клетки по прямой. Обе должны быть открыты и свободны от соперника.',
-  'Может за один ход перейти с любой дозорной скалы на маяк и обратно на открытую скалу, даже с монетой.'
+  'Может за один ход перейти с дозорной скалы на открытый маяк или с маяка на открытую скалу, даже с монетой.'
 ];
 const hulls=['Волна','Риф','Шторм','Искра'];
 const id=(x,y)=>x>=0&&x<width&&y>=0&&y<height?y*width+x:undefined;
@@ -33,7 +33,7 @@ function shuffle(list,rng){
   }
   return list;
 }
-function start(level=1,rng=Math.random){
+function start(level=1,rng=Math.random,fog=false){
   const map=cells.map(()=>null);
   function put(i,kind,gold=0,open=false){map[i]={kind,gold,open}}
   for(let b=0;b<4;b++){
@@ -64,10 +64,31 @@ function start(level=1,rng=Math.random){
   put(id(0,4),'cliff',0,true);put(id(12,4),'cliff',0,true);
   const channel=shuffle(['palm','palm','box','box','fort','net','snare','wave','eddy','wind','wind','sand','sand','palm','sand','sand'],rng);
   map.forEach((v,i)=>{if(!v)put(i,channel.pop())});
+  if(fog){
+    // Игра вслепую. Добыча распределяется поровну между четырьмя секторами.
+    // Маяк стоит в центре. Остальные ориентиры меняют место.
+    const mixArea=indices=>{
+      const deck=shuffle(indices.map(i=>map[i]),rng);
+      const positions=shuffle(indices.slice(),rng);
+      const assign=(test,accept)=>{
+        for(let k=deck.length-1;k>=0;k--)if(test(deck[k])){
+          const n=positions.findIndex(accept);
+          if(n<0)continue;
+          map[positions.splice(n,1)[0]]=deck.splice(k,1)[0];
+        }
+      };
+      assign(t=>t.gold>=2,i=>cells[i].x>=2&&cells[i].x<=10);
+      assign(t=>traps.includes(t.kind)||t.kind==='fort',i=>![id(0,2),id(0,6),id(12,2),id(12,6)].includes(i));
+      assign(()=>true,()=>true);
+    };
+    for(let b=0;b<4;b++)mixArea(cells.flatMap(({x,y},i)=>((b<2?x<6:x>6)&&(b%2?y>4:y<4))?[i]:[]));
+    mixArea(cells.flatMap(({x,y},i)=>(x===6||y===4)&&i!==tower?[i]:[]));
+    for(const t of map)t.open=false;
+  }
   for(const [i,t] of map.entries())if(t.kind==='wind'){
     t.exit=shuffle(rays[i].map(r=>r[1]).filter(j=>j!==undefined),rng)[0];
   }
-  return {version:5,map,ship:[2,6,2,6],crew:Array.from({length:12},(_,p)=>({at:home(p),net:false})),
+  return {version:5,fog,map,ship:[2,6,2,6],crew:Array.from({length:12},(_,p)=>({at:home(p),net:false})),
     score:[0,0],tally:[0,0,0,0],level,turn:0,round:1,winner:null,bonus:false,log:[],sel:0};
 }
 const foes=(s,side,i)=>i<0?[]:pirates(1-side).filter(p=>s.crew[p].at===i);
@@ -80,7 +101,7 @@ function special(s,p,i){
     if(u.open&&(u.kind==='gate'||u.kind==='tower')&&j!==i)out.push(j);
   });
   if(p%6===5){
-    if(t.kind==='cliff')out.push(tower);
+    if(t.kind==='cliff'&&s.map[tower].open)out.push(tower);
     if(i===tower)s.map.forEach((u,j)=>{if(u.open&&u.kind==='cliff')out.push(j)});
   }
   return out;
@@ -160,7 +181,7 @@ function play(s,a){
           if(e.trap==='wave')s.crew[p].at=home(p);
           if(e.trap==='eddy'){
             if(foes(s,side,tower).length)s.crew[p].at=home(p);
-            else{s.crew[p].at=tower;around[tower].forEach(reveal)}
+            else{s.crew[p].at=tower;reveal(tower);around[tower].forEach(reveal)}
           }
         }
       }
@@ -294,7 +315,20 @@ function choose(state,rng=Math.random,level=state.level){
   }
   return chosen||randomMove();
 }
-const api={start,play,options,sails,choose,id,cells,around,kinds,sideOf,pirates,front,goal,visible,
+// Воспроизводим ровно записанные действия на отдельной копии. Выбора ИИ здесь нет.
+function replayFrames(record){
+  if(!record?.before||record.before.turn!==1||!Array.isArray(record.actions)||!record.actions.length||record.actions.length>16)return [];
+  const copy=v=>JSON.parse(JSON.stringify(v));
+  const game=copy(record.before),frames=[{game:copy(game),event:null}];
+  for(const a of record.actions){
+    if(game.turn!==1||game.winner!==null)return [];
+    const event=play(game,a);
+    if(!event)return [];
+    frames.push({game:copy(game),event});
+  }
+  return frames;
+}
+const api={start,play,replayFrames,options,sails,choose,id,cells,around,kinds,sideOf,pirates,front,goal,visible,
   width,height,home,hull,hulls,names,roles,skills,tower,traps,safe};
 if(typeof module!=='undefined')module.exports=api;
 else root.Fleet=api;

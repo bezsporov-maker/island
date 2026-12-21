@@ -369,3 +369,64 @@ footer{grid-template-columns:auto 1fr auto;gap:1.6vw}
  .pieces .avatar{width:100%}
  .tile .pieces b{padding:0 .2em;font-size:9px}
 }
+
+/* Карта и повтор */
+body:not(.fog) .fogOnly,body.fog .openOnly{display:none}
+#chart{font:700 clamp(11px,1vw,17px)/1.35 Deck,Arial,sans-serif;color:#c4e5e3;white-space:nowrap;letter-spacing:.015em}
+.turnbox{display:grid;justify-items:center;gap:4px}
+#reviewBtn{display:flex;align-items:center;justify-content:center;gap:.32em;min-height:25px;padding:2px .75em;font-size:clamp(12px,.95vw,16px);border-radius:24px;color:var(--gold);border:1px solid #e8ba6eaa;background:#214558}
+#reviewBtn svg{width:1.15em;height:1.15em}
+#reviewBtn:disabled{background:transparent;color:#9eb8c5;border-color:#7899a65c}
+#reviewBtn:not(:disabled):hover,.reviewing #reviewBtn{color:#082137;background:#ffdd93}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:8px;background:linear-gradient(112deg,#10575f,#0e3948);border:1px solid #65bead;border-radius:12px;padding:12px 15px;color:#ffdf92;text-decoration:none}
+.switch small{display:block;color:#ceeee5;font-size:.81em}
+.switch b{font-size:.92em;white-space:nowrap}
+.switch:hover{filter:brightness(1.13)}
+#flight{position:absolute;inset:0;pointer-events:none;z-index:7}
+#flight .moving{position:absolute;inset:0 auto auto 0;width:calc(var(--u)*.82);height:calc(var(--u)*.82);filter:drop-shadow(0 5px 3px #001c29a6)}
+.cargoMini{position:absolute;right:-14%;bottom:-10%;width:48%}
+.reviewing .notice p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.reviewing #round,.reviewing .notice h2{color:#ffb297}
+.reviewing .tile.last .face{outline:2px solid #ff8863;outline-offset:1px}
+.reviewing .notice{max-width:38vw}
+.tile .oldBack{position:absolute;inset:2% 2.8% 5%;border-radius:11%;border:1px solid #805124;box-shadow:0 2px #543412,0 3px 4px #0f2030a0;background:linear-gradient(130deg,#d9a25d,#eec680 40%,#d89b55)}
+.fog .back:not(.can) .face,.fog .oldBack{
+ background:radial-gradient(ellipse at 42% 15%,#4bb7aa36,transparent 65%),repeating-linear-gradient(130deg,#0925250d 0 1px,transparent 1px 3px),linear-gradient(135deg,#227379,#145264 66%,#0a3b4e);
+ border-color:#492e18;box-shadow:inset 0 0 0 calc(.024*var(--u)) #dfbf77,inset 0 0 0 calc(.04*var(--u)) #684b25,0 calc(.037*var(--u)) #9d662c,0 calc(.065*var(--u)) #43271b,0 4px 5px #031722b0}
+.fog .back:not(.can) .face:after,.fog .oldBack:after{content:'';position:absolute;inset:8%;border:1px solid #ebc78177;border-radius:6%;box-shadow:none}
+.fog .back:not(.can) .face:before,.fog .oldBack:before{content:'';position:absolute;inset:27%;border:1px solid #ffdd8a77;box-shadow:0 0 0 calc(.035*var(--u)) #08223636;border-radius:50%}
+.fog .back:not(.can) .rose,.fog .oldBack .rose{background:repeating-conic-gradient(#ffdf94 0deg 22.5deg,#c59b5c 22.5deg 45deg);inset:18%;opacity:.94}
+.fog .tile.can.back .face{box-shadow:inset 0 0 0 calc(.04*var(--u)) #fffce5,0 0 0 calc(.018*var(--u)) #ffc00e,0 0 calc(.21*var(--u)) #fdf787}
+.tile.opened .face{animation:landFace .47s cubic-bezier(.27,.65,.3,1) var(--delay,0ms) both}
+.tile.opened .oldBack{animation:turnBack .47s ease-in var(--delay,0ms) both}
+.tile.opened .coins{animation:showGold .5s ease-out var(--delay,0ms) both}
+@keyframes landFace{
+ 0%,46%{opacity:0;transform:perspective(220px) translateY(-5%) rotateY(-90deg) scale(1.08)}
+ 47%{opacity:1}
+ 85%{transform:perspective(220px) rotateY(5deg) scale(1.03)}
+ 100%{transform:perspective(220px) rotateY(0) rotate(var(--tilt))}
+}
+@keyframes turnBack{
+ 0%{transform:perspective(220px) rotate(var(--tilt))}
+ 47%{opacity:1;transform:perspective(220px) translateY(-5%) rotateY(90deg) scale(1.08)}
+ 48%,100%{opacity:0;transform:rotateY(90deg)}
+}
+@keyframes showGold{0%,55%{opacity:0;transform:scale(.3)}85%{transform:scale(1.16)}100%{opacity:1;transform:scale(1)}}
+@media (max-aspect-ratio:1/1),(max-height:520px){
+ .turnbox{gap:1px}
+ #reviewBtn{min-height:20px;padding:1px .52em;font-size:11px}
+ #chart{font-size:clamp(9px,2.7vw,12px);letter-spacing:0}
+ .reviewing .notice{max-width:63vw}
+ .reviewing .notice p{-webkit-line-clamp:2}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #chart{font-size:9.5px}
+ .reviewing .notice{max-width:36vw}
+}
+@media(max-width:370px){
+ #reviewBtn{font-size:10px}
+ #chart{font-size:9.3px}
+ .scoreline{gap:3px}
+ .scoreline .profile{gap:4px}
+}
+@media(prefers-reduced-motion:reduce){.tile .oldBack{display:none}}

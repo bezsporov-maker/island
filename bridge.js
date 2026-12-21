@@ -28,7 +28,20 @@ const vessel=b=>'«'+G.hulls[b]+'»';
 const landOrShip=(i,side=0)=>i<0?vessel(G.hull(side,i)):G.cells[i].name;
 const vertical=matchMedia('(max-aspect-ratio: 1/1)');
 const directions=d=>vertical.matches?(d>0?'вправо':'влево'):(d>0?'вниз':'вверх');
-const key='tide.fleet.v5', levels=['Лёгкий','Обычный','Сложный'];
+const mode=new URLSearchParams(location.search).get('mode');
+let fog=mode!=='open';
+if(mode!=='open'&&mode!=='fog'){
+  try{
+    const last=localStorage.getItem('tide.last');
+    fog=last?last==='fog':!localStorage.getItem('tide.fleet.v5');
+  }catch{}
+}
+const scenario=fog?'Остров в тумане':'Четыре паруса';
+document.body.classList.toggle('fog',fog);
+document.title='Золото прилива • '+scenario;
+const key=fog?'tide.fog.v1':'tide.fleet.v5', levels=['Лёгкий','Обычный','Сложный'];
+const copy=v=>JSON.parse(JSON.stringify(v));
+let record=null,review=null,reviewTimer;
 let s,sound=true,ctx=null,thinking,undo=null,hint=null,carry=false,effectTimer,messageTimer;
 const modal=$('modal'), place=i=>landOrShip(i);
 const valid=v=>v?.version===5&&[0,1].includes(v.turn)&&[0,1,2].includes(v.level)&&G.pirates(0).includes(v.sel)
@@ -43,13 +56,16 @@ const valid=v=>v?.version===5&&[0,1].includes(v.turn)&&[0,1,2].includes(v.level)
 try{
   sound=localStorage.getItem('tide.audio')!=='off';
   const data=JSON.parse(localStorage.getItem(key));
-  if(valid(data?.game))s=data.game;
+  if(valid(data?.game)&&!!data.game.fog===fog)s=data.game;
   if(s&&valid(data?.previous))undo=data.previous;
+  if(s&&valid(data?.record?.before)&&Array.isArray(data.record.actions))record=data.record;
 }catch{}
-s??=G.start();
+s??=G.start(1,Math.random,fog);
 function save(){
+  if(review)return;
   try{
-    localStorage.setItem(key,JSON.stringify({game:s,previous:undo}));
+    localStorage.setItem(key,JSON.stringify({game:s,previous:undo,record}));
+    localStorage.setItem('tide.last',fog?'fog':'open');
     localStorage.setItem('tide.audio',sound?'on':'off');
   }catch{}
 }
@@ -62,10 +78,10 @@ const descriptions={
   chest:'Отнесите золото на корабль',cliff:'Открывает соседние клетки',box:'Даёт дополнительный ход'
 };
 const picked=()=>s.crew[s.sel],getGold=()=>s.map[picked().at]?.gold||0;
-const available=()=>s.turn===0&&s.winner===null;
+const available=()=>!review&&s.turn===0&&s.winner===null;
 const shipCrew=b=>G.pirates(Math.floor(b/2)).filter(p=>s.crew[p].at===-1-b%2);
 const mineAt=i=>G.pirates(0).filter(p=>s.crew[p].at===i);
-const availableMoves=()=>G.options(s,s.sel).filter(a=>a.kind==='walk'&&a.coin===carry);
+const availableMoves=()=>!available()?[]:G.options(s,s.sel).filter(a=>a.kind==='walk'&&a.coin===carry);
 function autoCarry(){carry=!!getGold()&&!picked().net&&G.options(s,s.sel).some(a=>a.coin)}
 autoCarry();
 const coin=n=>`<span class="coins">${art('coin')}${n}</span>`;
@@ -102,6 +118,10 @@ function showTile(i,list,e){
     t.open&&t.gold?'hasCoin':''].join(' ');
   const trap=crew.some(p=>s.crew[p].net);
   let html='<span class="face">'+(t.open?imageFor(t,i):'<span class="rose"></span>')+'</span>';
+  if(e?.reveal.includes(i)){
+    el.style.setProperty('--delay',Math.min(160,e.reveal.indexOf(i)*38)+'ms');
+    html+='<span class="oldBack"><span class="rose"></span></span>';
+  }
   if(crew.length){
     html+=`<span class="pieces${last?' hop':''}">${portrait(top)}${crew.length>1?'<b>×'+crew.length+'</b>':''}${trap?use('net','caught'):''}</span>`;
   }
@@ -183,6 +203,7 @@ function notice(title,text){
 }
 function status(){
   clearTimeout(messageTimer);
+  if(review)return notice('Повтор хода',review.caption);
   const c=picked(),t=s.map[c.at];
   if(s.winner!==null)return notice(s.winner?'Компьютер победил':'Вы победили!', 'Итоговый счёт '+s.score.join(' : '));
   if(s.turn)return notice('Ход компьютера',s.bonus?'У соперника ещё один ход':'Красные выбирают ход…');
@@ -200,16 +221,24 @@ function status(){
   else if(t.kind==='gate'||t.kind==='tower')text='Врата и маяк связаны переходами';
   else if(t.kind==='wind')text=descriptions.wind;
   else if(t.kind==='fort')text='Здесь вас не атакуют';
-  else if(t.kind==='cliff'&&s.sel===5)text='Тая может перейти к маяку';
+  else if(t.kind==='cliff'&&s.sel===5&&s.map[G.tower].open)text='Тая может перейти к маяку';
   notice(title+(hint?.kind==='sail'?'':' · '+name(s.sel)),text);
 }
 function display(e=null){
   const list=availableMoves();
   for(let i=0;i<tiles.length;i++)showTile(i,list,e);
   displayShips(list);displayCrew();
-  $('undoBtn').disabled=!undo;$('hintBtn').disabled=!available();
+  $('undoBtn').disabled=!!review||!undo;$('hintBtn').disabled=!available();
   $('round').textContent='Ход '+s.round;
-  $('round').title='Четыре паруса · '+levels[s.level]+' уровень';
+  $('round').title=scenario+' · '+levels[s.level]+' уровень';
+  $('chart').textContent=scenario+' · '+s.map.filter(t=>t.open).length+' / '+s.map.length;
+  $('chart').title='Открыто клеток';
+  $('reviewBtn').disabled=!review&&!canReview();
+  $('reviewBtn').title=review?'Вернуться к игре':'Повторить ход компьютера';
+  $('reviewBtn').setAttribute('aria-label',$('reviewBtn').title);
+  $('reviewLabel').textContent=review?'К игре':'Повтор';
+  $('app').classList.toggle('reviewing',!!review);
+  for(const el of document.querySelectorAll('nav,#crew,.tools,#quickActions,.sea'))el.inert=!!review;
   document.querySelector('.notice').classList.toggle('enemy',s.turn===1);
   status();save();
 }
@@ -259,7 +288,76 @@ function detail(e){
   if(e.reveal.length>1)lines.push('Открыто клеток '+e.reveal.length);
   return lines.join(' · ');
 }
+function canReview(){
+  return !!record?.actions?.length&&(s.turn===0||s.winner!==null);
+}
+function stopReview(){
+  if(!review)return;
+  clearTimeout(reviewTimer);clearTimeout(effectTimer);
+  $('bubble').hidden=true;$('flight').replaceChildren();
+  s=review.live;hint=review.hint;review=null;
+  display();
+}
+function beginReview(){
+  if(review||modal.open||!canReview())return;
+  let frames;
+  try{frames=G.replayFrames(record)}catch{frames=[]}
+  if(!frames.length)return message('Повтор недоступен','Сделайте ещё один ход');
+  clearTimeout(thinking);clearTimeout(effectTimer);
+  $('bubble').hidden=true;$('flight').replaceChildren();
+  review={live:s,hint,caption:'Расстановка перед ходом компьютера'};
+  hint=null;
+  let i=0;
+  function showNext(){
+    if(!review)return;
+    if(i===frames.length)return stopReview();
+    const frame=frames[i++],e=frame.event;
+    s=frame.game;
+    if(e)review.caption=detail(e);
+    display(e);
+    if(e)effect(e);
+    reviewTimer=setTimeout(showNext,e?e.trap||e.hit.length?2200:1700:550);
+  }
+  showNext();
+}
+$('reviewBtn').onclick=()=>review?stopReview():beginReview();
+
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function travel(e){
+  const layer=$('flight');
+  layer.replaceChildren();
+  if(reducedMotion.matches||!layer.animate)return;
+  if(e.kind==='sail'){
+    $('ship'+e.b).querySelector('img').animate([{filter:'brightness(1.6) drop-shadow(0 0 8px #fff3a6)'},{filter:'brightness(1)'}],{duration:760});
+    return;
+  }
+  if(e.kind!=='walk')return;
+  const area=layer.getBoundingClientRect();
+  const point=pos=>{
+    const el=pos<0?$('ship'+G.hull(e.side,pos)):tiles[pos];
+    const rect=el.getBoundingClientRect();
+    return [rect.left+rect.width/2-area.left,rect.top+rect.height/2-area.top];
+  };
+  const origin=point(e.from),via=point(e.to),end=e.end??e.to;
+  const size=tiles[0].getBoundingClientRect().width;
+  const chip=document.createElement('span');
+  chip.className='moving pieces';
+  chip.innerHTML=portrait(e.p)+(e.coin?art('coin','cargoMini'):'');
+  layer.append(chip);
+  const frame=([x,y],z=0)=>({transform:'translate('+x+'px,'+(y-z*size)+'px) translate(-50%,-50%) scale('+(1+z*.55)+')'});
+  const mid=(a,b)=>frame([(a[0]+b[0])/2,(a[1]+b[1])/2],.32);
+  const keys=[frame(origin),mid(origin,via),frame(via)];
+  if(end!==e.to)keys.push(frame(via),mid(via,point(end)),frame(point(end)));
+  const duration=(review?540:355)*(end===e.to?1:1.9);
+  const arrived=end>=0&&tiles[end].querySelector('.pieces');
+  if(arrived&&arrived.querySelector('.avatar')&&arrived.querySelector('.avatar').classList.contains('hero'+(e.p%6))){
+    arrived.animate([{opacity:0},{opacity:0,offset:.87},{opacity:1}],{duration});
+  }
+  const motion=chip.animate(keys,{duration,easing:'ease-in-out'});
+  motion.onfinish=()=>chip.remove();
+}
 function effect(e){
+  travel(e);
   const bubble=$('bubble');
   const label=e.deposit?'+1 на борт':e.hit.length?'Перехват!':e.bonus?'Ещё ход!':e.saved.length?'На свободе!':
     e.kind==='free'?'Сети сняты':e.kind==='sail'?'Поднять паруса!':e.trap?e.immune?'Ловушка снята!':({wave:'Волна! Обратно на борт',snare:'Капкан! Шаг назад',eddy:e.end<0?'Водоворот! На борт':'Водоворот! К маяку',net:'В сетях!'})[e.trap]:
@@ -280,7 +378,7 @@ function effect(e){
 }
 function schedule(){
   clearTimeout(thinking);
-  if(modal.open)return;
+  if(review||modal.open)return;
   if(s.winner!==null){
     thinking=setTimeout(result,600);
   }else if(s.turn===1){
@@ -288,16 +386,22 @@ function schedule(){
   }
 }
 function move(a){
-  if(!a||s.winner!==null||modal.open)return;
-  const previous=s.turn?null:JSON.parse(JSON.stringify(s));
+  if(review||!a||s.winner!==null||modal.open)return;
+  const previous=s.turn?null:copy(s);
+  const cpuBefore=s.turn===1&&(!s.bonus||!record)?copy(s):null;
   const e=G.play(s,a);
   if(!e)return;
-  if(previous)undo=previous;
+  if(previous){undo=previous;record=null}
+  else{
+    if(cpuBefore)record={before:cpuBefore,actions:[]};
+    record.actions.push({...a});
+  }
   hint=null;
   autoCarry();display(e);effect(e);schedule();
 }
 function reset(game){
   clearTimeout(thinking);clearTimeout(effectTimer);
+  $('flight').replaceChildren();record=null;
   $('bubble').hidden=true;s=game;undo=null;hint=null;
   autoCarry();display();play([330,493]);schedule();
 }
@@ -320,11 +424,14 @@ vertical.addEventListener('change',()=>display());
 $('rulesBtn').onclick=()=>openDialog('Как играть',$('rulesText').innerHTML);
 $('logBtn').onclick=()=>{
   const text=s.log.slice().reverse().map(e=>`<div class="entry">${art('cap'+e.side)}<div><small>Ход ${e.round} · ${e.side?'Компьютер':'Вы'}</small>${detail(e)}</div></div>`).join('');
-  openDialog('Журнал ходов','<p class="note">Четыре паруса · '+levels[s.level]+' уровень</p>'+(text||'<p>Здесь появятся ваши ходы и ответы соперника.</p>')+'<button class="btn wide" data-close>К игре</button>');
+  openDialog('Журнал ходов','<p class="note">'+scenario+' · '+levels[s.level]+' уровень</p>'+
+    (canReview()?'<button id="reviewLog" class="btn wide warm">Повторить ход компьютера</button>':'')+(text||'<p>Здесь появятся ваши ходы и ответы соперника.</p>')+'<button class="btn wide" data-close>К игре</button>');
+  if($('reviewLog'))$('reviewLog').onclick=()=>{modal.close();beginReview()};
 };
 function newGame(){
   const descriptions=['Чаще рискует и оставляет золото без присмотра.','Ищет короткую дорогу к кораблю и перехватывает добычу.','Учитывает угрозы и старается не подставлять пиратов.'];
-  openDialog('Новая игра',`<p><b>Четыре паруса</b> · 117 клеток, 4 корабля, по 6 героев и 37 монет. Побеждает тот, кто первым доставит 19 монет на свои корабли.</p>
+  openDialog('Новая игра',`<p><b>${scenario}</b> · 117 клеток, 4 корабля, по 6 героев и 37 монет. Побеждает тот, кто первым доставит 19 монет на свои корабли.</p>
+    <a class="switch" href="./?mode=${fog?'open':'fog'}"><span>${fog?'Четыре паруса':'Остров в тумане'}<small>${fog?'Сразу открыты 15 клеток':'Все 117 плиток закрыты'}</small></span><b>Перейти ›</b></a>
     <div class="difficulties">${levels.map((name,i)=>`<label class="option"><input type="radio" name="level" value="${i}" ${i===s.level?'checked':''}><div>${name}<span>${descriptions[i]}</span></div></label>`).join('')}</div>
     ${s.log.length&&s.winner===null?'<p class="note">Если начать заново, текущая партия не сохранится.</p>':''}
     <button id="restart" class="btn warm wide">Начать партию</button>
@@ -333,7 +440,7 @@ function newGame(){
     <p class="note">У каждого режима своё сохранение.</p>`);
   $('restart').onclick=()=>{
     const level=Number(modal.querySelector('input:checked').value);
-    modal.close();reset(G.start(level));
+    modal.close();reset(G.start(level,Math.random,fog));
   };
 }
 $('newBtn').onclick=newGame;
@@ -345,10 +452,9 @@ function result(){
   if(!s.winner)play([523,659,784,1047,784,1047]);
 }
 document.addEventListener('keydown',e=>{
+  if(review&&e.key==='Escape')return stopReview();
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||modal.open||!available())return;
   if(['1','2','3','4','5','6'].includes(e.key))select(Number(e.key)-1);
   if(['м','m'].includes(e.key.toLowerCase())&&!$('cargo').hidden)$('cargo').click();
 });
 display();schedule();
-
-
