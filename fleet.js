@@ -9,7 +9,7 @@ const goal=19, width=13, height=9, cells=[], kinds={
 const names=['Ника','Бруно','Кай','Мира','Лев','Тая'];
 const roles=['Штурман','Плотник','Разведчик','Ныряльщица','Курьер','Смотрительница'];
 const skills=[
-  'При высадке и каждом шаге открывает клетки сверху, снизу и по бокам.',
+  'Может высадиться с корабля прямо или по диагонали. Каждая высадка открывает только место шага.',
   'Обезвреживает сети и капканы, как только на них наступает.',
   'Без монеты прыгает через одну открытую клетку по прямой. Прыжком нельзя атаковать.',
   'Удерживается на месте в водовороте и при ударе волны. Обезвреживает их для всех.',
@@ -33,62 +33,32 @@ function shuffle(list,rng){
   }
   return list;
 }
-function start(level=1,rng=Math.random,fog=false){
+function start(level=3,rng=Math.random){
   const map=cells.map(()=>null);
-  function put(i,kind,gold=0,open=false){map[i]={kind,gold,open}}
+  const tile=(kind,gold=0)=>({kind,gold,open:false});
+  // Каждый сектор содержит восемь монет. Под рубашкой нет подсказок.
+  function deal(indices,deck){
+    const positions=shuffle(indices.slice(),rng);
+    const landing=[id(0,2),id(0,6),id(12,2),id(12,6)];
+    for(const t of deck){
+      const k=positions.findIndex(i=>t.gold>=2?cells[i].x>=2&&cells[i].x<=10:
+        traps.includes(t.kind)||t.kind==='fort'?!landing.includes(i):true);
+      if(k<0)throw Error('Не удалось разложить поле');
+      map[positions.splice(k,1)[0]]=t;
+    }
+    for(const i of positions)map[i]=tile('sand');
+  }
   for(let b=0;b<4;b++){
-    const cell=(x,y)=>id(b>=2?12-x:x,b%2?8-y:y);
-    const pool=[];
-    put(cell(0,0),'palm',0,true);
-    put(cell(3,2),'chest',2,true);
-    put(cell(5,0),'cliff',0,true);
-    for(let x=0;x<6;x++)for(let y=0;y<4;y++)if(!map[cell(x,y)])pool.push({x,y});
-    shuffle(pool,rng);
-    function take(test=()=>true){
-      const k=pool.findIndex(c=>test(c.x,c.y));
-      if(k<0)throw Error('Нет подходящей клетки');
-      const {x,y}=pool.splice(k,1)[0];return cell(x,y);
-    }
-    put(take((x,y)=>x===0&&y!==2),'chest',1);
-    put(take(x=>x===1),'chest',1);
-    put(take(x=>x===2||x===3),'chest',1);
-    put(take(x=>x>3),'chest',3);
-    put(take(x=>x===1||x===2),'gate');
-    for(const kind of ['net','snare','wave','eddy','fort','wind','wind','box','box','cliff','palm','palm']){
-      put(take((x,y)=>!['net','snare','wave','eddy','fort'].includes(kind)||x!==0||y!==2),kind);
-    }
-    pool.forEach(({x,y})=>put(cell(x,y),'sand'));
+    const sector=cells.flatMap(({x,y},i)=>((b<2?x<6:x>6)&&(b%2?y>4:y<4))?[i]:[]);
+    deal(sector,[tile('chest',3),tile('chest',2),...[...traps,'fort','palm','palm','palm','wind','wind','box','box','cliff','cliff','gate'].map(k=>tile(k)),
+      tile('chest',1),tile('chest',1),tile('chest',1)]);
   }
-  put(tower,'tower',3,true);
-  put(id(6,1),'chest',1);put(id(6,7),'chest',1);
-  put(id(0,4),'cliff',0,true);put(id(12,4),'cliff',0,true);
-  const channel=shuffle(['palm','palm','box','box','fort','net','snare','wave','eddy','wind','wind','sand','sand','palm','sand','sand'],rng);
-  map.forEach((v,i)=>{if(!v)put(i,channel.pop())});
-  if(fog){
-    // Игра вслепую. Добыча распределяется поровну между четырьмя секторами.
-    // Маяк стоит в центре. Остальные ориентиры меняют место.
-    const mixArea=indices=>{
-      const deck=shuffle(indices.map(i=>map[i]),rng);
-      const positions=shuffle(indices.slice(),rng);
-      const assign=(test,accept)=>{
-        for(let k=deck.length-1;k>=0;k--)if(test(deck[k])){
-          const n=positions.findIndex(accept);
-          if(n<0)continue;
-          map[positions.splice(n,1)[0]]=deck.splice(k,1)[0];
-        }
-      };
-      assign(t=>t.gold>=2,i=>cells[i].x>=2&&cells[i].x<=10);
-      assign(t=>traps.includes(t.kind)||t.kind==='fort',i=>![id(0,2),id(0,6),id(12,2),id(12,6)].includes(i));
-      assign(()=>true,()=>true);
-    };
-    for(let b=0;b<4;b++)mixArea(cells.flatMap(({x,y},i)=>((b<2?x<6:x>6)&&(b%2?y>4:y<4))?[i]:[]));
-    mixArea(cells.flatMap(({x,y},i)=>(x===6||y===4)&&i!==tower?[i]:[]));
-    for(const t of map)t.open=false;
-  }
+  map[tower]=tile('tower',3);
+  deal(cells.flatMap((c,i)=>!map[i]?[i]:[]),[...[...traps,'fort','palm','palm','palm','wind','wind','box','box','cliff','cliff'].map(k=>tile(k)),tile('chest',1),tile('chest',1)]);
   for(const [i,t] of map.entries())if(t.kind==='wind'){
     t.exit=shuffle(rays[i].map(r=>r[1]).filter(j=>j!==undefined),rng)[0];
   }
-  return {version:5,fog,map,ship:[2,6,2,6],crew:Array.from({length:12},(_,p)=>({at:home(p),net:false})),
+  return {version:6,fog:true,map,ship:[2,6,2,6],crew:Array.from({length:12},(_,p)=>({at:home(p),net:false})),
     score:[0,0],tally:[0,0,0,0],level,turn:0,round:1,winner:null,bonus:false,log:[],sel:0};
 }
 const foes=(s,side,i)=>i<0?[]:pirates(1-side).filter(p=>s.crew[p].at===i);
@@ -126,8 +96,10 @@ function options(s,p,enemy=occupations(s,s.turn)){
   const {at,net}=s.crew[p];
   if(net)return [{kind:'free',p,to:at}];
   if(at<0){
-    const to=front(s,hull(side,at));
-    return enemy[to]&&s.map[to].kind==='fort'?[]:[{kind:'walk',p,to,coin:false}];
+    const b=hull(side,at),rows=p%6===0?[0,-1,1]:[0];
+    return rows.map(delta=>front(s,b,s.ship[b]+delta))
+      .filter(to=>to!==undefined&&(!enemy[to]||s.map[to].kind!=='fort'))
+      .map(to=>({kind:'walk',p,to,coin:false}));
   }
   const arr=[];
   for(const coin of s.map[at].gold?[false,true]:[false]){
@@ -171,7 +143,6 @@ function play(s,a){
       for(const q of e.saved)s.crew[q].net=false;
       reveal(to);
       e.found=t.kind;
-      if(t.kind==='cliff'||t.kind==='tower')around[to].forEach(reveal);
       if(t.kind==='box'){t.kind='sand';e.bonus=true}
       if(traps.includes(t.kind)){
         e.trap=t.kind;t.kind='sand';e.immune=safe(p,e.trap);
@@ -181,11 +152,10 @@ function play(s,a){
           if(e.trap==='wave')s.crew[p].at=home(p);
           if(e.trap==='eddy'){
             if(foes(s,side,tower).length)s.crew[p].at=home(p);
-            else{s.crew[p].at=tower;reveal(tower);around[tower].forEach(reveal)}
+            else{s.crew[p].at=tower;reveal(tower)}
           }
         }
       }
-      if(p%6===0&&s.crew[p].at===to)for(const [j] of rays[to])reveal(j);
       e.end=s.crew[p].at;
     }
     if(side===0)s.sel=p;
@@ -200,35 +170,106 @@ function visible(s){
   return {...s,map:s.map.map(t=>t.open?t:{kind:'fog',open:false,gold:0})};
 }
 
+// После пробного шага разбираем ответы другой команды, в том числе высадки
+// и перехваты через врата. Пробы работают только с видимой частью карты.
+function strongestReply(s,action){
+  const copy={...s,map:s.map.map(t=>({...t})),crew:s.crew.map(c=>({...c})),log:[],
+    ship:s.ship.slice(),score:s.score.slice(),tally:s.tally.slice()};
+  const e=play(copy,action);
+  if(!e)return Infinity;
+  if(copy.winner!==null||copy.turn===s.turn)return 0;
+  const targets=occupations(copy,copy.turn),risk=new Uint8Array(cells.length);
+  let worst=0;
+  for(const p of pirates(copy.turn)){
+    for(const a of options(copy,p,targets)){
+      if(a.kind!=='walk')continue;
+      if(a.to<0){
+        if(a.coin)worst=Math.max(worst,copy.score[copy.turn]===goal-1?3000:28);
+        continue;
+      }
+      const t=copy.map[a.to],n=targets[a.to];
+      if(n){
+        const onlyOne=copy.score[copy.turn]>=goal-2;
+        const threat=(t.gold?47+(onlyOne?19:0):15)+9*(n-1);
+        risk[a.to]=threat;
+        worst=Math.max(worst,threat);
+      }else if(a.coin||t.gold){
+        if(shore(copy,2*copy.turn,a.to)||shore(copy,2*copy.turn+1,a.to)){
+          worst=Math.max(worst,copy.score[copy.turn]===goal-1?70:18);
+        }
+      }
+    }
+  }
+  // Две одновременно брошенные позиции дают сопернику выбор.
+  let extra=0;
+  for(const p of pirates(s.turn)){
+    const i=copy.crew[p].at;
+    if(i>=0)extra+=risk[i];
+  }
+  return worst+.2*extra;
+}
 function choose(state,rng=Math.random,level=state.level){
   // Даже на сложном уровне неизвестные клетки подменены одинаковым туманом.
   const s=visible(state),side=s.turn,team=pirates(side),others=pirates(1-side),map=s.map;
   const enemy=occupations(s,side),friends=occupations(s,1-side);
   const own=team.map(p=>options(s,p,enemy)),moves=own.flat(),boats=sails(s);
   const unload=moves.find(a=>a.coin&&a.to<0);
-  if(unload)return unload;
+  const admiral=level===3,advanced=level>=2;
+  const stakes=Math.max(...s.score);
+  const endgame=stakes>=15;
+  if(unload&&(!advanced||s.score[side]===goal-1||s.score[1-side]!==goal-1))return unload;
   const randomMove=()=>{const all=moves.concat(boats);return all[Math.floor(rng()*all.length)]};
-  if(rng()<[.23,.035,0][level])return randomMove();
+  if(rng()<[.18,.015,0,0][level])return randomMove();
   const danger=new Set();
   for(const p of others){
     const c=s.crew[p];
     if(c.net)continue;
-    if(c.at<0)danger.add(front(s,hull(1-side,c.at)));
+    if(c.at<0)for(const a of options({...s,turn:1-side},p,friends))danger.add(a.to);
     else for(const i of land(s,p,c.at,false,friends))danger.add(i);
   }
   const b0=side*2,b1=b0+1,history=s.log.slice(-12).filter(e=>e.side===side);
   const scores=new Map();
+  if(unload)scores.set(unload,200);
+  const recent=s.log.slice(-26).filter(e=>e.side===side);
+  const progress=recent.some(e=>e.deposit||e.reveal.length);
+  const slow=recent.length>=10&&!progress;
+  const air=map.filter(t=>!t.open).length;
+  const territory=i=>Math.abs(cells[i].x-side*12);
+  const nearShip=i=>Math.min(dist(i,front(s,b0)),dist(i,front(s,b1)));
+  const gatesOpen=map.some((t,i)=>t.open&&t.kind==='gate'&&territory(i)<=4);
+  const highGround=map.some((t,i)=>t.open&&t.kind==='cliff'&&territory(i)<=3);
+  const unknown=37-s.score[0]-s.score[1]-map.reduce((sum,t)=>sum+t.gold,0);
+  const adjustments=new Map();
   function offer(a,value){
     if(!a)return;
+    if(adjustments.has(a)){
+      scores.set(a,Math.max(value+adjustments.get(a),scores.get(a)));
+      return;
+    }
+    const raw=value;
     if(a.kind==='walk'&&a.to>=0){
       const t=map[a.to];
       if(!a.coin&&t.kind==='box')value+=10;
       if(traps.includes(t.kind))value+=safe(a.p,t.kind)?5:t.kind==='net'?-11:-22;
       if(enemy[a.to])value+=level*3;
+      if(advanced){
+        if(t.kind==='fort'&&a.coin)value+=7;
+        if(!t.open){
+          if(a.p%6===1||a.p%6===3)value+=3;
+          if(a.p%6===4)value+=2;
+          if(slow)value+=22;
+        }
+        if(a.coin&&a.p%6===4)value+=2;
+        if(a.coin&&a.to===tower&&t.gold>0)value-=5;
+      }
       if(danger.has(a.to)&&t.kind!=='fort'&&!enemy[a.to])value-=level*(a.coin?9:4);
     }
     value-=history.filter(e=>e.p===a.p&&e.kind===a.kind&&e.b===a.b&&e.to===a.to&&e.coin===a.coin).length*9;
-    scores.set(a,Math.max(value,scores.get(a)??-Infinity));
+    if(advanced){
+      const repeats=recent.filter(e=>e.p===a.p&&e.kind===a.kind&&e.b===a.b&&e.to===a.to&&e.coin===a.coin).length;
+      value-=repeats*(slow?28:6);
+    }
+    adjustments.set(a,value-raw);scores.set(a,Math.max(value,scores.get(a)??-Infinity));
   }
   const reverseCache=new Map(),routeCache=new Map(),stepCache=new Map();
   function homeCost(p,boat=null){
@@ -259,6 +300,16 @@ function choose(state,rng=Math.random,level=state.level){
   for(const a of boats){
     const i=front(s,a.b,a.to);
     if(map[i].gold&&!friends[i]&&!(enemy[i]&&map[i].kind==='fort'))offer(a,90+map[i].gold);
+    if(admiral){
+      // Подвести судно под погрузку за один ход или дать выход из заблокированной бухты.
+      const current=front(s,a.b);
+      if(!map[i].open&&map[current].open&&enemy[current])offer(a,65);
+      for(const p of team){
+        const {at,net}=s.crew[p];
+        if(at<0||net||!map[at].gold||territory(at)!==0)continue;
+        if(!shore(s,b0,at)&&!shore(s,b1,at)&&Math.abs(cells[at].y-a.to)<=1)offer(a,127);
+      }
+    }
   }
   for(const p of team){
     const {at,net}=s.crew[p],list=own[p%6];
@@ -275,7 +326,7 @@ function choose(state,rng=Math.random,level=state.level){
     for(const a of list){
       if(a.to<0)continue;
       if(a.coin){
-        if(back[a.to]<200)offer(a,122-6*back[a.to]-(back[a.to]>=back[at]?32:0));
+        if(back[a.to]<200)offer(a,122-6*back[a.to]-(back[a.to]>=back[at]?32:0)+(admiral&&territory(at)>=6?15:0));
         continue;
       }
       cost[a.to]=1;step[a.to]=a;q.push(a.to);
@@ -287,15 +338,45 @@ function choose(state,rng=Math.random,level=state.level){
       const t=map[i],d=cost[i],a=step[i];
       if(t.gold){
         const estimate=back[i]<200?back[i]:Math.min(dist(i,front(s,b0)),dist(i,front(s,b1)))+4;
-        offer(a,101-6*d-4*estimate+Math.min(t.gold,3)*2+(enemy[i]?6:0));
+        let reward=101-6*d-4*estimate+Math.min(t.gold,3)*2+(enemy[i]?6:0);
+        if(advanced){
+          reward+=(estimate<=2?7:0)+(role===4?4:0)+(enemy[i]?11:0);
+          if(friends[i]&&!enemy[i]&&d>0)reward-=36;
+          if(back[i]===200&&air>0&&!enemy[i])reward-=29;
+          if(t.gold>1&&d<4&&role===4)reward+=6;
+          if(admiral&&!friends[i]&&back[i]<200){
+            if(i===tower||territory(i)>=6)reward+=15;
+            if(estimate<=3&&d<=3)reward+=6;
+            if(role===5&&map[tower].open&&i===tower)reward+=6;
+          }
+          if(endgame&&d+estimate<=4)reward+=8;
+        }
+        offer(a,reward);
       }
-      if(enemy[i]&&d===1)offer(a,(t.gold?116:68)+enemy[i]*4+level*5);
+      if(enemy[i]&&d===1)offer(a,(t.gold?116:68)+enemy[i]*4+level*5+(advanced?(t.gold?14:territory(i)<6?8:0):0));
       if(!t.open){
         const broken=around[i].some(j=>map[j].gold&&back[j]===200);
-        offer(a,54-5*d-1.6*Math.abs(cells[i].x-side*12)+(broken?22:0)+(role===0?6:0));
+        let value=54-5*d-1.6*territory(i)+(broken?22:0)+(role===0?6:0);
+        if(advanced){
+          // Сначала ищем подходы к кладам и короткие пути от обоих берегов.
+          // Местоположение маяка известно по правилам даже до первого визита.
+          const center=dist(tower,i);
+          value=57-5*d-2*nearShip(i)+(broken?23:0)+(role===4?3:0);
+          if(territory(i)>1&&territory(i)<=5)value+=6;
+          if(!map[tower].open&&gatesOpen&&center<=4)value+=18-3*center;
+          if(i===tower)value+=25;
+          if(admiral&&center<=5&&!map[tower].open){
+            if(role===5&&highGround||gatesOpen)value+=23-3*center;
+            else value+=Math.max(0,10-2*center);
+          }
+          if(admiral&&territory(i)>=6&&unknown>0&&center<=3)value+=9;
+          if(admiral&&d===1&&territory(i)===0&&nearShip(i)>1)value-=5;
+          if(unknown===0&&!broken)value-=25;
+          if(d===1&&nearShip(i)===1)value+=4;
+        }
+        offer(a,value);
         continue;
       }
-      if(t.kind==='cliff'&&around[i].some(j=>!map[j].open))offer(a,58-6*d);
       if(t.kind==='box')offer(a,54-6*d);
       if(d===1&&team.some(k=>s.crew[k].net&&s.crew[k].at===i))offer(a,73);
       if(['snare','wave','eddy'].includes(t.kind)&&!safe(p,t.kind)){
@@ -308,12 +389,20 @@ function choose(state,rng=Math.random,level=state.level){
       }
     }
   }
-  let chosen=null,score=-Infinity;
-  for(const [a,value] of scores){
-    const v=value+rng()*[22,8,1.7][level];
-    if(v>score){chosen=a;score=v}
+  if(!scores.size)return randomMove();
+  const candidates=Array.from(scores,([a,value])=>({a,value:value+rng()*[20,6,2,.75][level]}));
+  candidates.sort((a,b)=>b.value-a.value);
+  if(!advanced)return candidates[0].a;
+  // С ростом счёта рассматриваем больше вариантов, включая ходы защиты.
+  const depth=admiral?(endgame?candidates.length:stakes>=8?10:6):3;
+  let chosen=candidates[0].a,score=-Infinity;
+  const risk=admiral?(endgame?1.12:.9):.52;
+  for(const {a,value} of candidates.slice(0,depth)){
+    if(value<score)break;
+    const adjusted=value-risk*strongestReply(s,a);
+    if(adjusted>score){chosen=a;score=adjusted}
   }
-  return chosen||randomMove();
+  return chosen;
 }
 // Воспроизводим ровно записанные действия на отдельной копии. Выбора ИИ здесь нет.
 function replayFrames(record){

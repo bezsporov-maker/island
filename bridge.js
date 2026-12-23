@@ -28,23 +28,20 @@ const vessel=b=>'«'+G.hulls[b]+'»';
 const landOrShip=(i,side=0)=>i<0?vessel(G.hull(side,i)):G.cells[i].name;
 const vertical=matchMedia('(max-aspect-ratio: 1/1)');
 const directions=d=>vertical.matches?(d>0?'вправо':'влево'):(d>0?'вниз':'вверх');
-const mode=new URLSearchParams(location.search).get('mode');
-let fog=mode!=='open';
-if(mode!=='open'&&mode!=='fog'){
-  try{
-    const last=localStorage.getItem('tide.last');
-    fog=last?last==='fog':!localStorage.getItem('tide.fleet.v5');
-  }catch{}
-}
-const scenario=fog?'Остров в тумане':'Четыре паруса';
-document.body.classList.toggle('fog',fog);
-document.title='Золото прилива • '+scenario;
-const key=fog?'tide.fog.v1':'tide.fleet.v5', levels=['Лёгкий','Обычный','Сложный'];
+const scenario='Остров в тумане';
+document.body.classList.add('fog');
+const key='tide.admiral.v1',levels=['Лёгкий','Обычный','Сложный','Адмирал'];
+const levelDescriptions=[
+  'Чаще исследует остров и иногда упускает добычу.',
+  'Ищет короткий путь к кораблю и перехватывает золото.',
+  'Проверяет ответные ходы и прикрывает пиратов с добычей.',
+  'Сравнивает маршруты и перехваты. При 8 и 15 монетах у любой команды рассматривает больше ходов.'
+];
 const copy=v=>JSON.parse(JSON.stringify(v));
 let record=null,review=null,reviewTimer;
 let s,sound=true,ctx=null,thinking,undo=null,hint=null,carry=false,effectTimer,messageTimer;
 const modal=$('modal'), place=i=>landOrShip(i);
-const valid=v=>v?.version===5&&[0,1].includes(v.turn)&&[0,1,2].includes(v.level)&&G.pirates(0).includes(v.sel)
+const valid=v=>v?.version===6&&[0,1].includes(v.turn)&&[0,1,2,3].includes(v.level)&&G.pirates(0).includes(v.sel)
   &&v.map.length===G.cells.length&&v.map.every(t=>Object.hasOwn(G.kinds,t.kind)&&Number.isInteger(t.gold)&&t.gold>=0
     &&(t.kind!=='wind'||Number.isInteger(t.exit)&&G.cells[t.exit]))
   &&v.tally.length===4&&v.tally.every(Number.isInteger)&&v.ship.length===4&&v.ship.every((y,b)=>Number.isInteger(y)&&y>=(b%2?5:0)&&y<=(b%2?8:3))
@@ -56,26 +53,25 @@ const valid=v=>v?.version===5&&[0,1].includes(v.turn)&&[0,1,2].includes(v.level)
 try{
   sound=localStorage.getItem('tide.audio')!=='off';
   const data=JSON.parse(localStorage.getItem(key));
-  if(valid(data?.game)&&!!data.game.fog===fog)s=data.game;
+  if(valid(data?.game))s=data.game;
   if(s&&valid(data?.previous))undo=data.previous;
   if(s&&valid(data?.record?.before)&&Array.isArray(data.record.actions))record=data.record;
 }catch{}
-s??=G.start(1,Math.random,fog);
+s??=G.start();
 function save(){
   if(review)return;
   try{
     localStorage.setItem(key,JSON.stringify({game:s,previous:undo,record}));
-    localStorage.setItem('tide.last',fog?'fog':'open');
     localStorage.setItem('tide.audio',sound?'on':'off');
   }catch{}
 }
 soundState();
 $('soundBtn').onclick=()=>{sound=!sound;prepareSound();soundState();save();if(sound)play([494,659])};
 const descriptions={
-  snare:'Вернёт на исходную клетку',wave:'Смоет на корабль',eddy:'Унесёт к маяку или на корабль',sand:'Обычная клетка',palm:'Обычная клетка',tower:'Открывает соседние клетки и ведёт к вратам',
+  snare:'Вернёт на исходную клетку',wave:'Смоет на корабль',eddy:'Унесёт к маяку или на корабль',sand:'Обычная клетка',palm:'Обычная клетка',tower:'Ведёт к открытым вратам',
   gate:'Переход к маяку или другим вратам',net:'Для освобождения нужен ход или помощь товарища',
   fort:'Здесь нельзя атаковать',wind:'Можно прыгнуть на две клетки по стрелке',
-  chest:'Отнесите золото на корабль',cliff:'Открывает соседние клетки',box:'Даёт дополнительный ход'
+  chest:'Отнесите золото на корабль',cliff:'Тая может отсюда перейти к открытому маяку',box:'Даёт дополнительный ход'
 };
 const picked=()=>s.crew[s.sel],getGold=()=>s.map[picked().at]?.gold||0;
 const available=()=>!review&&s.turn===0&&s.winner===null;
@@ -230,7 +226,12 @@ function display(e=null){
   displayShips(list);displayCrew();
   $('undoBtn').disabled=!!review||!undo;$('hintBtn').disabled=!available();
   $('round').textContent='Ход '+s.round;
-  $('round').title=scenario+' · '+levels[s.level]+' уровень';
+  $('round').title=scenario+' · '+levels[s.level];
+  $('rivalName').textContent=s.level===3?'Адмирал':'Компьютер';
+  $('rivalBtn').disabled=!!review;
+  $('rivalBtn').title='Сменить сложность · '+levels[s.level];
+  $('rivalBtn').setAttribute('aria-label','Сложность соперника · '+levels[s.level]);
+  $('rivalBtn').dataset.rank=s.level===3?String(1+Number(Math.max(...s.score)>=8)+Number(Math.max(...s.score)>=15)):'0';
   $('chart').textContent=scenario+' · '+s.map.filter(t=>t.open).length+' / '+s.map.length;
   $('chart').title='Открыто клеток';
   $('reviewBtn').disabled=!review&&!canReview();
@@ -262,14 +263,14 @@ function tap(i,token){
   if(carry&&G.options(s,s.sel).some(m=>m.to===i))return message('Сначала оставьте монету',t.open?'Для этого шага нужны свободные руки':'В туман можно идти с пустыми руками');
   if(p.net)return status();
   if(G.traps.includes(t.kind)&&t.open)return message(G.kinds[t.kind],descriptions[t.kind]);
-  if(!t.open)return message('Клетка '+place(i)+' закрыта','Подойдите ближе, чтобы открыть её');
+  if(!t.open)return message('Клетка '+place(i)+' закрыта','Встаньте на неё без монеты');
   message(G.kinds[t.kind]+' · '+place(i),descriptions[t.kind]);
 }
 $('rescue').onclick=()=>move(G.options(s,s.sel).find(m=>m.kind==='free'));
 $('cargo').onclick=()=>{hint=null;carry=!carry;display();play([620,820])};
 $('hintBtn').onclick=()=>{
   if(!available())return;
-  hint=G.choose(s,Math.random,2);
+  hint=G.choose(s,Math.random,3);
   if(hint.p!==undefined){s.sel=hint.p;carry=!!hint.coin}
   display();
 };
@@ -382,7 +383,7 @@ function schedule(){
   if(s.winner!==null){
     thinking=setTimeout(result,600);
   }else if(s.turn===1){
-    thinking=setTimeout(()=>{if(!modal.open&&s.turn===1)move(G.choose(s))},s.bonus?980:s.log.at(-1)?.trap?1300:610)
+    thinking=setTimeout(()=>{if(!modal.open&&s.turn===1&&!review)move(G.choose(s))},s.bonus?980:s.log.at(-1)?.trap?1300:610)
   }
 }
 function move(a){
@@ -405,7 +406,7 @@ function reset(game){
   $('bubble').hidden=true;s=game;undo=null;hint=null;
   autoCarry();display();play([330,493]);schedule();
 }
-$('undoBtn').onclick=()=>{if(undo)reset(undo)};
+$('undoBtn').onclick=()=>{if(undo)reset({...undo,level:s.level})};
 function openDialog(title,html){
   clearTimeout(thinking);
   $('modalHeading').textContent=title;
@@ -424,23 +425,50 @@ vertical.addEventListener('change',()=>display());
 $('rulesBtn').onclick=()=>openDialog('Как играть',$('rulesText').innerHTML);
 $('logBtn').onclick=()=>{
   const text=s.log.slice().reverse().map(e=>`<div class="entry">${art('cap'+e.side)}<div><small>Ход ${e.round} · ${e.side?'Компьютер':'Вы'}</small>${detail(e)}</div></div>`).join('');
-  openDialog('Журнал ходов','<p class="note">'+scenario+' · '+levels[s.level]+' уровень</p>'+
+  openDialog('Журнал ходов','<p class="note">'+scenario+' · '+levels[s.level]+'</p>'+
     (canReview()?'<button id="reviewLog" class="btn wide warm">Повторить ход компьютера</button>':'')+(text||'<p>Здесь появятся ваши ходы и ответы соперника.</p>')+'<button class="btn wide" data-close>К игре</button>');
   if($('reviewLog'))$('reviewLog').onclick=()=>{modal.close();beginReview()};
 };
+function levelPicker(){
+  return '<div class="difficulties">'+levels.map((name,i)=>
+    '<label class="option"><input type="radio" name="level" value="'+i+'" '+(i===s.level?'checked':'')+'><div>'+name+'<span>'+levelDescriptions[i]+'</span></div></label>'
+  ).join('')+'</div>';
+}
+const selectedLevel=()=>Number(modal.querySelector('input:checked').value);
+$('rivalBtn').onclick=()=>{
+  if(review)return;
+  openDialog('Сложность соперника',levelPicker()+'<p class="note">Счёт и позиции сохранятся. Компьютер видит только открытые клетки.</p><button id="applyLevel" class="btn warm wide">Продолжить игру</button>');
+  $('applyLevel').onclick=()=>{
+    s.level=selectedLevel();modal.close();display();
+  };
+};
+// Старые сохранения остаются в своих разделах. Они доступны только по явному выбору.
+function earlierGames(){
+  const saves=[];
+  for(const [oldKey,label] of [['tide.fog.v1','Остров в тумане'],['tide.fleet.v5','Четыре паруса']]){
+    try{
+      const old=JSON.parse(localStorage.getItem(oldKey))?.game;
+      if(old?.version!==5||!old.log?.length||old.winner!==null)continue;
+      const game={...old,version:6,level:3,fog:true};
+      if(valid(game))saves.push({game,label});
+    }catch{}
+  }
+  return saves;
+}
 function newGame(){
-  const descriptions=['Чаще рискует и оставляет золото без присмотра.','Ищет короткую дорогу к кораблю и перехватывает добычу.','Учитывает угрозы и старается не подставлять пиратов.'];
-  openDialog('Новая игра',`<p><b>${scenario}</b> · 117 клеток, 4 корабля, по 6 героев и 37 монет. Побеждает тот, кто первым доставит 19 монет на свои корабли.</p>
-    <a class="switch" href="./?mode=${fog?'open':'fog'}"><span>${fog?'Четыре паруса':'Остров в тумане'}<small>${fog?'Сразу открыты 15 клеток':'Все 117 плиток закрыты'}</small></span><b>Перейти ›</b></a>
-    <div class="difficulties">${levels.map((name,i)=>`<label class="option"><input type="radio" name="level" value="${i}" ${i===s.level?'checked':''}><div>${name}<span>${descriptions[i]}</span></div></label>`).join('')}</div>
-    ${s.log.length&&s.winner===null?'<p class="note">Если начать заново, текущая партия не сохранится.</p>':''}
+  const saves=earlierGames();
+  openDialog('Новая игра',`<p><b>Все 117 клеток закрыты.</b> В игре 4 корабля, по 6 героев и 37 монет. Для победы доставьте 19 монет на свои корабли.</p>
+    ${levelPicker()}
+    ${s.log.length&&s.winner===null?'<p class="note">Новая партия заменит текущую. Сложность можно поменять прямо на поле, нажав на имя соперника.</p>':''}
     <button id="restart" class="btn warm wide">Начать партию</button>
+    ${!s.log.length&&saves.length?'<p class="note">Продолжить старую партию с уже открытыми клетками</p>'+saves.map(({game,label},i)=>'<button data-restore="'+i+'" class="btn wide">'+label+' · ход '+game.round+'</button>').join(''):''}
     <a class="other" href="./expedition.html">Большая экспедиция · 69 клеток</a>
-    <a class="other" href="./quick.html">Короткая партия · 37 клеток</a>
-    <p class="note">У каждого режима своё сохранение.</p>`);
+    <a class="other" href="./quick.html">Короткая партия · 37 клеток</a>`);
   $('restart').onclick=()=>{
-    const level=Number(modal.querySelector('input:checked').value);
-    modal.close();reset(G.start(level,Math.random,fog));
+    const level=selectedLevel();modal.close();reset(G.start(level));
+  };
+  for(const button of modal.querySelectorAll('[data-restore]'))button.onclick=()=>{
+    const {game}=saves[Number(button.dataset.restore)];game.level=selectedLevel();modal.close();reset(game);
   };
 }
 $('newBtn').onclick=newGame;
